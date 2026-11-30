@@ -69,6 +69,9 @@ def create_flange(spec: FlangeSpec) -> trimesh.Trimesh:
 
 def validate_wall_thickness(spec: FlangeSpec, min_wall: float = 3.0) -> Tuple[bool, str]:
     """Check whether the flange satisfies minimum radial wall thickness around bolt holes."""
+    if spec.num_bolts == 0:
+        return True, "OK"
+
     inner_clearance = (spec.bolt_circle_radius - spec.bolt_hole_radius) - spec.inner_radius
     outer_clearance = spec.outer_radius - (spec.bolt_circle_radius + spec.bolt_hole_radius)
 
