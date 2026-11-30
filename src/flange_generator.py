@@ -32,28 +32,61 @@ def create_solid_ring(spec: FlangeSpec) -> trimesh.Trimesh:
 
 
 def create_flange(spec: FlangeSpec) -> trimesh.Trimesh:
-    """
-    Generate a 3D flange with evenly spaced bolt holes around bolt_circle_radius.
+    """Generate a 3D flange with evenly spaced bolt holes around bolt_circle_radius."""
+    if spec.num_bolts < 0:
+        raise ValueError("num_bolts must be non-negative")
+    if spec.num_bolts > 0 and spec.bolt_hole_radius <= 0:
+        raise ValueError("bolt_hole_radius must be positive")
 
-    TODO (for Devin):
-    1. Currently this returns only the solid ring without subtracting the bolt holes.
-    2. Subtract `spec.num_bolts` cylindrical holes of radius `spec.bolt_hole_radius`
-       centered at `spec.bolt_circle_radius` around the Z-axis.
-    3. Ensure the resulting mesh is watertight and has valid volume.
-    """
-    return create_solid_ring(spec)
+    ring = create_solid_ring(spec)
+    if spec.num_bolts == 0:
+        return ring
+
+    # Make holes taller than the ring so the cut fully passes through both faces.
+    hole_height = spec.thickness * 1.5
+    flange = ring
+    for i in range(spec.num_bolts):
+        angle = 2.0 * math.pi * i / spec.num_bolts
+        hole = trimesh.creation.cylinder(
+            radius=spec.bolt_hole_radius,
+            height=hole_height,
+            sections=64,
+        )
+        hole.apply_translation(
+            [
+                spec.bolt_circle_radius * math.cos(angle),
+                spec.bolt_circle_radius * math.sin(angle),
+                0.0,
+            ]
+        )
+        # Pairwise differences: some trimesh releases only accept two meshes per call.
+        flange = trimesh.boolean.difference([flange, hole], engine="manifold")
+
+    if not flange.is_watertight:
+        raise RuntimeError("Boolean difference produced a non-watertight mesh")
+    return flange
 
 
 def validate_wall_thickness(spec: FlangeSpec, min_wall: float = 3.0) -> Tuple[bool, str]:
-    """
-    Check whether the flange satisfies minimum radial wall thickness around bolt holes.
+    """Check whether the flange satisfies minimum radial wall thickness around bolt holes."""
+    if spec.num_bolts == 0:
+        return True, "OK"
 
-    TODO (for Devin):
-    - Inner clearance = (bolt_circle_radius - bolt_hole_radius) - inner_radius
-    - Outer clearance = outer_radius - (bolt_circle_radius + bolt_hole_radius)
-    - Return (True, "OK") if both clearances >= min_wall, else (False, reason).
-    """
-    return True, "Not implemented yet"
+    inner_clearance = (spec.bolt_circle_radius - spec.bolt_hole_radius) - spec.inner_radius
+    outer_clearance = spec.outer_radius - (spec.bolt_circle_radius + spec.bolt_hole_radius)
+
+    problems = []
+    if inner_clearance < min_wall:
+        problems.append(
+            f"inner wall thickness {inner_clearance:.3f} < min_wall {min_wall:.3f}"
+        )
+    if outer_clearance < min_wall:
+        problems.append(
+            f"outer wall thickness {outer_clearance:.3f} < min_wall {min_wall:.3f}"
+        )
+    if problems:
+        return False, "; ".join(problems)
+    return True, "OK"
 
 
 def export_stl(mesh: trimesh.Trimesh, output_path: str) -> None:
