@@ -100,7 +100,9 @@ def draw_section_view(ax, mesh: trimesh.Trimesh, spec: FlangeSpec, section_angle
         [normal[0], normal[1], 0.0, 0.0],
         [0.0, 0.0, 0.0, 1.0],
     ])
-    planar, _ = section.to_2D(to_2D=to_2d, check=False)
+    # trimesh < 4.5 only provides `to_planar`; newer releases deprecate it in favour of `to_2D`.
+    flatten = getattr(section, "to_2D", None) or section.to_planar
+    planar, _ = flatten(to_2D=to_2d, check=False)
     for polygon in planar.polygons_full:
         ax.add_patch(_polygon_patch(polygon, facecolor="#d6e2ee", edgecolor=EDGE_COLOR, linewidth=1.2,
                                     hatch="///"))
