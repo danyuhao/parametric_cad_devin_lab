@@ -44,7 +44,7 @@ def create_flange(spec: FlangeSpec) -> trimesh.Trimesh:
 
     # Make holes taller than the ring so the cut fully passes through both faces.
     hole_height = spec.thickness * 1.5
-    holes = []
+    flange = ring
     for i in range(spec.num_bolts):
         angle = 2.0 * math.pi * i / spec.num_bolts
         hole = trimesh.creation.cylinder(
@@ -59,9 +59,9 @@ def create_flange(spec: FlangeSpec) -> trimesh.Trimesh:
                 0.0,
             ]
         )
-        holes.append(hole)
+        # Pairwise differences: some trimesh releases only accept two meshes per call.
+        flange = trimesh.boolean.difference([flange, hole], engine="manifold")
 
-    flange = trimesh.boolean.difference([ring] + holes, engine="manifold")
     if not flange.is_watertight:
         raise RuntimeError("Boolean difference produced a non-watertight mesh")
     return flange
